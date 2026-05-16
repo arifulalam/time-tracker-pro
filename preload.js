@@ -55,7 +55,9 @@ contextBridge.exposeInMainWorld('api', {
 
   // Activity
   activity: {
-    getCurrent: () => ipcRenderer.invoke('activity:getCurrent'),
+    getCurrent:      () => ipcRenderer.invoke('activity:getCurrent'),
+    reportKeypress:  () => ipcRenderer.send('activity:keypress'),
+    reportClick:     () => ipcRenderer.send('activity:click'),
   },
 
   // Settings

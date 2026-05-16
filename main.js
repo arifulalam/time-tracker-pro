@@ -214,6 +214,7 @@ function resetActivity() {
 }
 
 function sampleActivity() {
+  if (!activeEntryId) return; // Only track while timer is running
   try {
     const pos = screen.getCursorScreenPoint();
     activityData.samples++;
@@ -228,8 +229,10 @@ function sampleActivity() {
 
 function getActivityScore() {
   if (activityData.samples === 0) return 0;
-  const ratio = activityData.mouseEvents / activityData.samples;
-  return Math.min(100, Math.round(ratio * 200));
+  const mouseRatio = activityData.mouseEvents / activityData.samples;
+  // Keyboard adds up to 30 bonus points (caps at 30)
+  const keyBonus = Math.min(30, activityData.keyEvents * 3);
+  return Math.min(100, Math.round(mouseRatio * 70 + keyBonus));
 }
 
 // ─── Screenshot Capture ───────────────────────────────────────────────────────
@@ -554,6 +557,10 @@ ipcMain.handle('screenshots:open', (_, filePath) => {
 });
 
 ipcMain.handle('screenshots:getDir', () => SCREENSHOTS_DIR);
+
+// Activity — keyboard & click events reported from renderer (only fires when timer is active)
+ipcMain.on('activity:keypress', () => { if (activeEntryId) activityData.keyEvents++; });
+ipcMain.on('activity:click',    () => { if (activeEntryId) activityData.mouseEvents++; });
 
 // Activity
 ipcMain.handle('activity:getCurrent', () => ({

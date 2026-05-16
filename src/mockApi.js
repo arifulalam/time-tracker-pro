@@ -174,7 +174,11 @@ export const mockApi = {
     removeCapturedListener: () => {},
   },
 
-  activity: { getCurrent: async () => ({ score: Math.floor(Math.random() * 80 + 10), samples: 50, mouseEvents: 20 }) },
+  activity: {
+    getCurrent:     async () => ({ score: Math.floor(Math.random() * 80 + 10), samples: 50, mouseEvents: 20, keyEvents: 5 }),
+    reportKeypress: () => {},
+    reportClick:    () => {},
+  },
 
   settings: {
     getAll: async () => {

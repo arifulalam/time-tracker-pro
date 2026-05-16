@@ -1,128 +1,95 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Play, Square, Camera, Activity, Clock, Plus, Edit, ChevronRight } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Play, Square, Camera, Activity, ChevronRight, Edit, Clock } from 'lucide-react';
 
-function formatElapsed(seconds) {
-  const h = String(Math.floor(seconds / 3600)).padStart(2, '0');
-  const m = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0');
-  const s = String(seconds % 60).padStart(2, '0');
-  return `${h}:${m}:${s}`;
+function fmtElapsed(s) {
+  return `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor((s%3600)/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
 }
+function fmt(s) { const h=Math.floor(s/3600),m=Math.floor((s%3600)/60); return h>0?`${h}h ${m}m`:`${m}m`; }
+function fmtCur(a,c='USD') { try{return new Intl.NumberFormat('en-US',{style:'currency',currency:c,minimumFractionDigits:2}).format(a);}catch{return`$${a.toFixed(2)}`;} }
+function toLocal(d){ const pad=n=>String(n).padStart(2,'0'); return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 
-function formatTime(s) {
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
-}
-
-function toDatetimeLocal(d) {
-  const pad = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function ManualEntryModal({ projects, api, onSave, onClose }) {
+/* ─── Manual entry modal ─────────────────────────────────────── */
+function ManualModal({ projects, api, onSave, onClose }) {
   const [form, setForm] = useState({
-    project_id: projects[0]?.id || '',
-    task_id: '',
-    subtask_id: '',
-    start_time: toDatetimeLocal(new Date(Date.now() - 3600000)),
-    end_time: toDatetimeLocal(new Date()),
-    notes: '',
+    project_id:'', task_id:'', subtask_id:'',
+    start_time: toLocal(new Date(Date.now()-3600000)),
+    end_time:   toLocal(new Date()),
+    notes:'',
   });
-  const [tasks, setTasks] = useState([]);
-  const [subtasks, setSubtasks] = useState([]);
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const [tasks, setTasks]     = useState([]);
+  const [subs,  setSubs]      = useState([]);
+  const set = (k,v) => setForm(f=>({...f,[k]:v}));
 
-  useEffect(() => {
-    if (form.project_id) api.tasks.getByProject(parseInt(form.project_id)).then(setTasks);
-  }, [form.project_id]);
+  useEffect(()=>{ if(form.project_id) api.tasks.getByProject(+form.project_id).then(setTasks); else setTasks([]); set('task_id',''); }, [form.project_id]);
+  useEffect(()=>{ if(form.task_id) api.subtasks.getByTask(+form.task_id).then(setSubs); else setSubs([]); set('subtask_id',''); }, [form.task_id]);
 
-  useEffect(() => {
-    if (form.task_id) api.subtasks.getByTask(parseInt(form.task_id)).then(setSubtasks);
-    else setSubtasks([]);
-  }, [form.task_id]);
-
-  const duration = Math.max(0, Math.floor((new Date(form.end_time) - new Date(form.start_time)) / 1000));
+  const dur = Math.max(0, Math.floor((new Date(form.end_time)-new Date(form.start_time))/1000));
 
   return (
-    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+    <div className="modal-overlay" onClick={e=>e.target===e.currentTarget&&onClose()}>
       <div className="modal">
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 20 }}>
-          <h3 style={{ margin: 0, fontFamily: 'Syne, sans-serif', fontSize: 16, fontWeight: 700 }}>
-            <span style={{ color: '#8b5cf6' }}>✎</span> Add Manual Entry
+        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:20 }}>
+          <h3 style={{ margin:0, fontFamily:'Syne,sans-serif', fontSize:16, fontWeight:700 }}>
+            <span style={{color:'var(--purple)'}}>✎</span> Manual Entry
           </h3>
-          <button className="btn btn-ghost btn-icon" onClick={onClose} style={{ fontSize: 18 }}>×</button>
+          <button className="btn btn-ghost btn-icon" onClick={onClose} style={{fontSize:18}}>×</button>
         </div>
-
-        <div style={{ marginBottom: 14 }}>
-          <label style={{ fontSize: 12, color: '#737373', display: 'block', marginBottom: 5 }}>Project *</label>
-          <select className="input" value={form.project_id} onChange={e => { set('project_id', e.target.value); set('task_id', ''); set('subtask_id', ''); }}>
-            <option value="">Select project...</option>
-            {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        <div style={{marginBottom:12}}>
+          <label className="label-caps" style={{display:'block',marginBottom:5}}>Project *</label>
+          <select className="input" value={form.project_id} onChange={e=>set('project_id',e.target.value)}>
+            <option value="">Select project…</option>
+            {projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
-
-        {tasks.length > 0 && (
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ fontSize: 12, color: '#737373', display: 'block', marginBottom: 5 }}>Task</label>
-            <select className="input" value={form.task_id} onChange={e => { set('task_id', e.target.value); set('subtask_id', ''); }}>
+        {tasks.length>0&&(
+          <div style={{marginBottom:12}}>
+            <label className="label-caps" style={{display:'block',marginBottom:5}}>Task</label>
+            <select className="input" value={form.task_id} onChange={e=>set('task_id',e.target.value)}>
               <option value="">No specific task</option>
-              {tasks.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              {tasks.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </div>
         )}
-
-        {subtasks.length > 0 && (
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ fontSize: 12, color: '#737373', display: 'block', marginBottom: 5 }}>Subtask</label>
-            <select className="input" value={form.subtask_id} onChange={e => set('subtask_id', e.target.value)}>
+        {subs.length>0&&(
+          <div style={{marginBottom:12}}>
+            <label className="label-caps" style={{display:'block',marginBottom:5}}>Subtask</label>
+            <select className="input" value={form.subtask_id} onChange={e=>set('subtask_id',e.target.value)}>
               <option value="">No specific subtask</option>
-              {subtasks.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {subs.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
         )}
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:12}}>
           <div>
-            <label style={{ fontSize: 12, color: '#737373', display: 'block', marginBottom: 5 }}>Start Time *</label>
-            <input className="input" type="datetime-local" value={form.start_time} onChange={e => set('start_time', e.target.value)} />
+            <label className="label-caps" style={{display:'block',marginBottom:5}}>Start *</label>
+            <input className="input" type="datetime-local" value={form.start_time} onChange={e=>set('start_time',e.target.value)} />
           </div>
           <div>
-            <label style={{ fontSize: 12, color: '#737373', display: 'block', marginBottom: 5 }}>End Time *</label>
-            <input className="input" type="datetime-local" value={form.end_time} onChange={e => set('end_time', e.target.value)} />
+            <label className="label-caps" style={{display:'block',marginBottom:5}}>End *</label>
+            <input className="input" type="datetime-local" value={form.end_time} onChange={e=>set('end_time',e.target.value)} />
           </div>
         </div>
-
-        {duration > 0 && (
-          <div style={{ padding: '8px 12px', background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.15)', borderRadius: 6, marginBottom: 14, fontSize: 12 }}>
-            Duration: <span style={{ color: '#8b5cf6', fontFamily: 'IBM Plex Mono, monospace', fontWeight: 600 }}>{formatElapsed(duration)}</span>
-            <span style={{ color: '#525252' }}> · {formatTime(duration)}</span>
+        {dur>0&&(
+          <div style={{padding:'8px 12px',background:'rgba(139,92,246,0.08)',border:'1px solid rgba(139,92,246,0.18)',borderRadius:6,marginBottom:12,fontSize:12}}>
+            Duration:&nbsp;<span style={{color:'var(--purple)',fontFamily:'IBM Plex Mono,monospace',fontWeight:600}}>{fmtElapsed(dur)}</span>
           </div>
         )}
-
-        <div style={{ marginBottom: 20 }}>
-          <label style={{ fontSize: 12, color: '#737373', display: 'block', marginBottom: 5 }}>Notes</label>
-          <textarea className="input" value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="What did you work on?" rows={2} style={{ resize: 'vertical' }} />
+        <div style={{marginBottom:20}}>
+          <label className="label-caps" style={{display:'block',marginBottom:5}}>Notes</label>
+          <textarea className="input" value={form.notes} onChange={e=>set('notes',e.target.value)} placeholder="What did you work on?" rows={2} />
         </div>
-
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <div style={{display:'flex',gap:8,justifyContent:'flex-end'}}>
           <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-          <button
-            className="btn btn-primary"
-            style={{ background: '#8b5cf6' }}
-            onClick={() => {
-              if (!form.project_id || !form.start_time || !form.end_time) return;
-              onSave({
-                ...form,
-                project_id: parseInt(form.project_id),
-                task_id: form.task_id ? parseInt(form.task_id) : null,
-                subtask_id: form.subtask_id ? parseInt(form.subtask_id) : null,
-                start_time: new Date(form.start_time).toISOString(),
-                end_time: new Date(form.end_time).toISOString(),
-              });
-            }}
-            disabled={!form.project_id || duration <= 0}
-          >
+          <button className="btn btn-primary" style={{background:'var(--purple)',borderColor:'var(--purple)'}}
+            disabled={!form.project_id||dur<=0}
+            onClick={()=>onSave({
+              ...form,
+              project_id:+form.project_id,
+              task_id:    form.task_id    ? +form.task_id    : null,
+              subtask_id: form.subtask_id ? +form.subtask_id : null,
+              start_time: new Date(form.start_time).toISOString(),
+              end_time:   new Date(form.end_time).toISOString(),
+            })}>
             Save Entry
           </button>
         </div>
@@ -131,328 +98,242 @@ function ManualEntryModal({ projects, api, onSave, onClose }) {
   );
 }
 
+/* ─── Main ───────────────────────────────────────────────────── */
 export default function Timer({ api, projects, activeEntry, onEntryChange, settings }) {
-  const [elapsed, setElapsed] = useState(0);
-  const [selection, setSelection] = useState({ project_id: '', task_id: '', subtask_id: '', notes: '' });
-  const [tasks, setTasks] = useState([]);
-  const [subtasks, setSubtasks] = useState([]);
-  const [activity, setActivity] = useState({ score: 0 });
-  const [screenshots, setScreenshots] = useState([]);
+  const [elapsed,    setElapsed]    = useState(0);
+  const [sel,        setSel]        = useState({ project_id:'', task_id:'', subtask_id:'', notes:'' });
+  const [tasks,      setTasks]      = useState([]);
+  const [subs,       setSubs]       = useState([]);
+  const [activity,   setActivity]   = useState({ score:0, keyEvents:0, mouseEvents:0 });
+  const [screenshots,setScreenshots]= useState([]);
   const [showManual, setShowManual] = useState(false);
-  const [recentEntries, setRecentEntries] = useState([]);
+  const [recent,     setRecent]     = useState([]);
 
-  const set = (k, v) => setSelection(s => ({ ...s, [k]: v }));
+  const set = (k,v) => setSel(s=>({...s,[k]:v}));
 
-  useEffect(() => {
-    if (!activeEntry) { setElapsed(0); return; }
-    const start = new Date(activeEntry.start_time).getTime();
-    const tick = () => setElapsed(Math.floor((Date.now() - start) / 1000));
-    tick();
-    const iv = setInterval(tick, 1000);
-    return () => clearInterval(iv);
-  }, [activeEntry?.id]);
+  useEffect(()=>{ if(!activeEntry){setElapsed(0);return;} const s=new Date(activeEntry.start_time).getTime(); const t=()=>setElapsed(Math.floor((Date.now()-s)/1000)); t(); const iv=setInterval(t,1000); return()=>clearInterval(iv); },[activeEntry?.id]);
+  useEffect(()=>{ if(sel.project_id) api.tasks.getByProject(+sel.project_id).then(setTasks); else setTasks([]); set('task_id',''); },[sel.project_id]);
+  useEffect(()=>{ if(sel.task_id) api.subtasks.getByTask(+sel.task_id).then(setSubs); else setSubs([]); set('subtask_id',''); },[sel.task_id]);
 
-  useEffect(() => {
-    if (selection.project_id) api.tasks.getByProject(parseInt(selection.project_id)).then(setTasks);
-    else setTasks([]);
-    set('task_id', '');
-    set('subtask_id', '');
-  }, [selection.project_id]);
+  useEffect(()=>{
+    const iv=setInterval(()=>api.activity.getCurrent().then(setActivity).catch(()=>{}),3000);
+    return()=>clearInterval(iv);
+  },[]);
 
-  useEffect(() => {
-    if (selection.task_id) api.subtasks.getByTask(parseInt(selection.task_id)).then(setSubtasks);
-    else setSubtasks([]);
-    set('subtask_id', '');
-  }, [selection.task_id]);
+  useEffect(()=>{ if(activeEntry) api.screenshots.getByEntry(activeEntry.id).then(setScreenshots).catch(()=>[]); else setScreenshots([]); },[activeEntry?.id]);
+  useEffect(()=>{ loadRecent(); },[activeEntry]);
 
-  useEffect(() => {
-    const iv = setInterval(async () => {
-      const a = await api.activity.getCurrent();
-      setActivity(a);
-    }, 3000);
-    return () => clearInterval(iv);
-  }, []);
+  const loadRecent = async()=>{ try{ const e=await api.entries.getAll({limit:6}); setRecent(e.filter(x=>x.end_time).slice(0,5)); }catch{} };
 
-  useEffect(() => {
-    if (activeEntry) loadScreenshots(activeEntry.id);
-  }, [activeEntry?.id]);
-
-  useEffect(() => {
-    loadRecentEntries();
-  }, [activeEntry]);
-
-  const loadScreenshots = async (id) => {
-    const shots = await api.screenshots.getByEntry(id);
-    setScreenshots(shots);
+  const handleStart = async()=>{
+    if(!sel.project_id) return;
+    const e=await api.entries.start({ project_id:+sel.project_id, task_id:sel.task_id?+sel.task_id:null, subtask_id:sel.subtask_id?+sel.subtask_id:null, notes:sel.notes });
+    await onEntryChange(e);
   };
-
-  const loadRecentEntries = async () => {
-    const e = await api.entries.getAll({ limit: 5 });
-    setRecentEntries(e.filter(x => x.end_time).slice(0, 5));
-  };
-
-  const handleStart = async () => {
-    if (!selection.project_id) return;
-    const entry = await api.entries.start({
-      project_id: parseInt(selection.project_id),
-      task_id: selection.task_id ? parseInt(selection.task_id) : null,
-      subtask_id: selection.subtask_id ? parseInt(selection.subtask_id) : null,
-      notes: selection.notes,
-    });
-    await onEntryChange(entry);
-  };
-
-  const handleStop = async () => {
-    if (!activeEntry) return;
+  const handleStop = async()=>{
+    if(!activeEntry) return;
     await api.entries.stop(activeEntry.id);
-    await onEntryChange(null);
-    loadRecentEntries();
+    await onEntryChange(null); loadRecent();
   };
+  const handleCapture = async()=>{ await api.screenshots.captureNow(); if(activeEntry) api.screenshots.getByEntry(activeEntry.id).then(setScreenshots); };
+  const handleManual = async(data)=>{ await api.entries.createManual(data); setShowManual(false); loadRecent(); };
 
-  const handleManualSave = async (data) => {
-    await api.entries.createManual(data);
-    setShowManual(false);
-    loadRecentEntries();
-    await onEntryChange(activeEntry);
-  };
-
-  const handleCaptureNow = async () => {
-    await api.screenshots.captureNow();
-    if (activeEntry) loadScreenshots(activeEntry.id);
-  };
-
-  const selectedProject = projects.find(p => p.id === parseInt(selection.project_id));
-  const intervalMin = Math.round(parseInt(settings?.screenshot_interval || '600') / 60);
+  const isActive   = !!activeEntry;
+  const selProject = projects.find(p=>p.id===+sel.project_id);
+  const intervalMin= Math.round(+((settings?.screenshot_interval)||600)/60);
+  const earning    = isActive && activeEntry.hourly_rate > 0 ? fmtCur((elapsed*activeEntry.hourly_rate)/3600) : null;
 
   return (
-    <div style={{ padding: 24, overflow: 'auto', height: '100%' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div className="page-root">
+      <div className="page-header">
         <div>
-          <h1 style={{ fontFamily: 'Syne, sans-serif', fontSize: 22, fontWeight: 700, margin: 0 }}>Time Tracker</h1>
-          <p style={{ color: '#737373', fontSize: 13, margin: '4px 0 0' }}>Screenshot interval: every ~{intervalMin} min</p>
+          <div className="page-title">Time Tracker</div>
+          <div className="page-sub">Screenshots every ~{intervalMin} min · Activity: mouse + keyboard</div>
         </div>
-        <button className="btn btn-secondary" onClick={() => setShowManual(true)}>
+        <button className="btn btn-secondary" onClick={()=>setShowManual(true)}>
           <Edit size={14} /> Manual Entry
         </button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 20 }}>
-        {/* Left: Timer */}
-        <div>
-          {/* Big Timer Display */}
-          <div className="card glow-green" style={{
-            padding: '32px',
-            marginBottom: 16,
-            background: activeEntry ? 'rgba(34,197,94,0.04)' : 'rgba(249,115,22,0.03)',
-            borderColor: activeEntry ? 'rgba(34,197,94,0.2)' : '#242424',
-            textAlign: 'center',
-          }}>
-            <div className="timer-display" style={{ fontSize: 72, fontWeight: 600, color: activeEntry ? '#22c55e' : '#525252', lineHeight: 1, letterSpacing: '-0.04em' }}>
-              {formatElapsed(elapsed)}
-            </div>
+      <div className="page-body">
+        <div style={{ display:'grid', gridTemplateColumns:'1fr 320px', gap:18 }}>
 
-            {activeEntry ? (
-              <div style={{ marginTop: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 6 }}>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: activeEntry.project_color, display: 'inline-block' }} />
-                  <span style={{ fontSize: 14, fontWeight: 500, color: '#e5e5e5' }}>{activeEntry.project_name}</span>
-                  {activeEntry.task_name && <><ChevronRight size={14} color="#525252" /><span style={{ fontSize: 13, color: '#a3a3a3' }}>{activeEntry.task_name}</span></>}
-                  {activeEntry.subtask_name && <><ChevronRight size={14} color="#525252" /><span style={{ fontSize: 13, color: '#a3a3a3' }}>{activeEntry.subtask_name}</span></>}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                  <span className="badge" style={{ background: 'rgba(34,197,94,0.1)', color: '#22c55e', fontSize: 10 }}>● AUTO</span>
-                  <span style={{ fontSize: 11, color: '#525252' }}>· {new Date(activeEntry.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                  {activeEntry.hourly_rate > 0 && (
-                    <span style={{ fontSize: 11, color: '#525252' }}>· {formatCurrency((elapsed * activeEntry.hourly_rate) / 3600, 'USD')}</span>
-                  )}
-                </div>
+          {/* Left column */}
+          <div>
+            {/* Timer display */}
+            <div className={`card ${isActive?'glow-green':''}`}
+              style={{ padding:'28px 24px', marginBottom:14, textAlign:'center', background:isActive?'rgba(34,197,94,0.04)':'var(--surface)', borderColor:isActive?'rgba(34,197,94,0.2)':'var(--border)', transition:'all 0.3s' }}>
+              <div className="timer-display" style={{ fontSize:68, fontWeight:600, color:isActive?'var(--green)':'var(--muted)', lineHeight:1, letterSpacing:'-0.04em' }}>
+                {fmtElapsed(elapsed)}
               </div>
-            ) : (
-              <div style={{ marginTop: 8, fontSize: 13, color: '#525252' }}>Select a project and start tracking</div>
-            )}
-          </div>
-
-          {/* Selection & Controls */}
-          {!activeEntry && (
-            <div className="card" style={{ padding: 20, marginBottom: 16 }}>
-              <div style={{ marginBottom: 12 }}>
-                <label style={{ fontSize: 11, color: '#737373', display: 'block', marginBottom: 5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Project</label>
-                <select className="input" value={selection.project_id} onChange={e => set('project_id', e.target.value)}>
-                  <option value="">Select project...</option>
-                  {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </div>
-              {tasks.length > 0 && (
-                <div style={{ marginBottom: 12 }}>
-                  <label style={{ fontSize: 11, color: '#737373', display: 'block', marginBottom: 5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Task</label>
-                  <select className="input" value={selection.task_id} onChange={e => set('task_id', e.target.value)}>
-                    <option value="">No specific task</option>
-                    {tasks.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                  </select>
-                </div>
-              )}
-              {subtasks.length > 0 && (
-                <div style={{ marginBottom: 12 }}>
-                  <label style={{ fontSize: 11, color: '#737373', display: 'block', marginBottom: 5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Subtask</label>
-                  <select className="input" value={selection.subtask_id} onChange={e => set('subtask_id', e.target.value)}>
-                    <option value="">No specific subtask</option>
-                    {subtasks.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </div>
-              )}
-              <div style={{ marginBottom: 16 }}>
-                <label style={{ fontSize: 11, color: '#737373', display: 'block', marginBottom: 5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Notes</label>
-                <input className="input" value={selection.notes} onChange={e => set('notes', e.target.value)} placeholder="What are you working on?" />
-              </div>
-            </div>
-          )}
-
-          {/* Action Button */}
-          <div style={{ display: 'flex', gap: 10 }}>
-            {!activeEntry ? (
-              <button
-                className="btn btn-success"
-                onClick={handleStart}
-                disabled={!selection.project_id}
-                style={{ flex: 1, justifyContent: 'center', padding: '14px 0', fontSize: 15, fontWeight: 600, border: '1px solid rgba(34,197,94,0.3)', background: 'rgba(34,197,94,0.1)', color: '#22c55e', borderRadius: 8, opacity: selection.project_id ? 1 : 0.4, cursor: selection.project_id ? 'pointer' : 'not-allowed' }}
-              >
-                <Play size={18} fill="#22c55e" /> Start Tracking
-              </button>
-            ) : (
-              <>
-                <button
-                  className="btn btn-danger"
-                  onClick={handleStop}
-                  style={{ flex: 1, justifyContent: 'center', padding: '14px 0', fontSize: 15, fontWeight: 600, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.1)', color: '#ef4444', borderRadius: 8 }}
-                >
-                  <Square size={18} fill="#ef4444" /> Stop Tracking
-                </button>
-                <button className="btn btn-secondary" onClick={handleCaptureNow} style={{ padding: '14px 16px' }}>
-                  <Camera size={16} />
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* Recent entries */}
-          {recentEntries.length > 0 && (
-            <div className="card" style={{ marginTop: 16, padding: 0, overflow: 'hidden' }}>
-              <div style={{ padding: '12px 16px', borderBottom: '1px solid #1a1a1a', fontSize: 11, fontWeight: 600, color: '#737373', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                Recent — click to restart
-              </div>
-              {recentEntries.map(e => (
-                <div
-                  key={e.id}
-                  className="card-hover"
-                  style={{ padding: '10px 16px', borderBottom: '1px solid #111', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                  onClick={() => {
-                    set('project_id', String(e.project_id));
-                    if (e.task_id) set('task_id', String(e.task_id));
-                    if (e.subtask_id) set('subtask_id', String(e.subtask_id));
-                    if (e.notes) set('notes', e.notes);
-                  }}
-                >
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span style={{ width: 6, height: 6, borderRadius: '50%', background: e.project_color, display: 'inline-block' }} />
-                      <span style={{ fontSize: 12, fontWeight: 500 }}>{e.project_name}</span>
-                      {e.task_name && <span style={{ fontSize: 11, color: '#525252' }}>› {e.task_name}</span>}
-                    </div>
-                    {e.notes && <div style={{ fontSize: 11, color: '#525252', marginTop: 2 }}>{e.notes}</div>}
+              {isActive ? (
+                <div style={{ marginTop:12 }}>
+                  <div style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:8, marginBottom:5 }}>
+                    <span style={{ width:8, height:8, borderRadius:'50%', background:activeEntry.project_color, display:'inline-block' }} />
+                    <span style={{ fontSize:14, fontWeight:500 }}>{activeEntry.project_name}</span>
+                    {activeEntry.task_name&&<><ChevronRight size={14} color="var(--muted)"/><span style={{fontSize:13,color:'var(--text-dim)'}}>{activeEntry.task_name}</span></>}
+                    {activeEntry.subtask_name&&<><ChevronRight size={14} color="var(--muted)"/><span style={{fontSize:12,color:'var(--muted)'}}>{activeEntry.subtask_name}</span></>}
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 11, color: '#737373' }}>{formatTime(e.duration)}</span>
-                    <Play size={12} color="#525252" />
+                  <div style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:8 }}>
+                    <span className="badge" style={{background:'rgba(34,197,94,0.1)',color:'var(--green)',fontSize:9}}>● AUTO</span>
+                    <span style={{fontSize:11,color:'var(--muted)'}}>since {new Date(activeEntry.start_time).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span>
+                    {earning&&<span style={{fontSize:11,color:'var(--green)',fontFamily:'IBM Plex Mono,monospace'}}>{earning}</span>}
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Right: Activity + Screenshots */}
-        <div>
-          {/* Activity Monitor */}
-          <div className="card" style={{ padding: 16, marginBottom: 16 }}>
-            <div style={{ fontSize: 11, fontWeight: 600, color: '#737373', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 12 }}>
-              <Activity size={12} style={{ display: 'inline', marginRight: 5 }} />Activity Monitor
-            </div>
-            <div style={{ textAlign: 'center', padding: '12px 0' }}>
-              <div style={{ fontSize: 48, fontFamily: 'IBM Plex Mono, monospace', fontWeight: 600, color: activity.score > 50 ? '#22c55e' : activity.score > 20 ? '#f97316' : '#525252', lineHeight: 1 }}>
-                {activity.score}%
-              </div>
-              <div style={{ fontSize: 11, color: '#525252', marginTop: 6 }}>Current Activity Level</div>
-            </div>
-            <div style={{ height: 6, background: '#1a1a1a', borderRadius: 3, overflow: 'hidden', marginTop: 8 }}>
-              <div style={{
-                height: '100%',
-                borderRadius: 3,
-                background: activity.score > 50 ? '#22c55e' : activity.score > 20 ? '#f97316' : '#525252',
-                width: `${activity.score}%`,
-                transition: 'width 0.5s ease, background 0.5s ease',
-              }} />
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
-              <div style={{ padding: '8px', background: '#0d0d0d', borderRadius: 5, textAlign: 'center' }}>
-                <div style={{ fontSize: 16, fontFamily: 'IBM Plex Mono, monospace', color: '#e5e5e5', fontWeight: 500 }}>{activity.mouseEvents || 0}</div>
-                <div style={{ fontSize: 10, color: '#525252' }}>Mouse Events</div>
-              </div>
-              <div style={{ padding: '8px', background: '#0d0d0d', borderRadius: 5, textAlign: 'center' }}>
-                <div style={{ fontSize: 16, fontFamily: 'IBM Plex Mono, monospace', color: '#e5e5e5', fontWeight: 500 }}>{screenshots.length}</div>
-                <div style={{ fontSize: 10, color: '#525252' }}>Screenshots</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Screenshots */}
-          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-            <div style={{ padding: '12px 16px', borderBottom: '1px solid #1a1a1a', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 11, fontWeight: 600, color: '#737373', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                <Camera size={12} style={{ display: 'inline', marginRight: 5 }} />Screenshots
-              </span>
-              {activeEntry && (
-                <button className="btn btn-ghost btn-sm btn-icon" onClick={handleCaptureNow} title="Capture now">
-                  <Camera size={13} />
-                </button>
-              )}
-            </div>
-            <div style={{ padding: 12, maxHeight: 300, overflow: 'auto' }}>
-              {screenshots.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '20px 0', color: '#525252', fontSize: 12 }}>
-                  {activeEntry ? 'Screenshots will appear here automatically' : 'Start tracking to capture screenshots'}
                 </div>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  {screenshots.slice(0, 8).map(shot => (
-                    <div
-                      key={shot.id}
-                      style={{ position: 'relative', borderRadius: 5, overflow: 'hidden', background: '#1a1a1a', cursor: 'pointer', border: '1px solid #2a2a2a' }}
-                      onClick={() => api.screenshots.open(shot.file_path)}
-                    >
-                      <img
-                        src={`file://${shot.thumbnail_path || shot.file_path}`}
-                        alt="screenshot"
-                        style={{ width: '100%', height: 70, objectFit: 'cover', display: 'block' }}
-                        onError={e => { e.target.style.display = 'none'; }}
-                      />
-                      <div style={{ padding: '4px 6px', fontSize: 10, color: '#525252', display: 'flex', justifyContent: 'space-between' }}>
-                        <span>{new Date(shot.captured_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                        <span style={{ color: shot.activity_score > 50 ? '#22c55e' : '#737373' }}>{Math.round(shot.activity_score)}%</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <div style={{marginTop:10,fontSize:13,color:'var(--muted)'}}>Select a project and hit Start</div>
               )}
+            </div>
+
+            {/* Project selector (only when not active) */}
+            {!isActive && (
+              <div className="card" style={{ padding:18, marginBottom:14 }}>
+                <div style={{marginBottom:12}}>
+                  <label className="label-caps" style={{display:'block',marginBottom:5}}>Project</label>
+                  <select className="input" value={sel.project_id} onChange={e=>set('project_id',e.target.value)}>
+                    <option value="">Select project…</option>
+                    {projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </div>
+                {tasks.length>0&&(
+                  <div style={{marginBottom:12}}>
+                    <label className="label-caps" style={{display:'block',marginBottom:5}}>Task</label>
+                    <select className="input" value={sel.task_id} onChange={e=>set('task_id',e.target.value)}>
+                      <option value="">No specific task</option>
+                      {tasks.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                  </div>
+                )}
+                {subs.length>0&&(
+                  <div style={{marginBottom:12}}>
+                    <label className="label-caps" style={{display:'block',marginBottom:5}}>Subtask</label>
+                    <select className="input" value={sel.subtask_id} onChange={e=>set('subtask_id',e.target.value)}>
+                      <option value="">No specific subtask</option>
+                      {subs.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </div>
+                )}
+                <div>
+                  <label className="label-caps" style={{display:'block',marginBottom:5}}>Notes</label>
+                  <input className="input" value={sel.notes} onChange={e=>set('notes',e.target.value)} placeholder="What are you working on?" />
+                </div>
+              </div>
+            )}
+
+            {/* Start / Stop button */}
+            <div style={{display:'flex',gap:10,marginBottom:14}}>
+              {!isActive ? (
+                <button className="btn btn-success" onClick={handleStart} disabled={!sel.project_id}
+                  style={{ flex:1, justifyContent:'center', padding:'14px 0', fontSize:15, fontWeight:600, borderRadius:8, opacity:sel.project_id?1:0.42 }}>
+                  <Play size={18} fill="var(--green)" /> Start Tracking
+                </button>
+              ) : (
+                <>
+                  <button className="btn btn-danger" onClick={handleStop}
+                    style={{ flex:1, justifyContent:'center', padding:'14px 0', fontSize:15, fontWeight:600, borderRadius:8 }}>
+                    <Square size={18} fill="var(--red)" /> Stop Tracking
+                  </button>
+                  <button className="btn btn-secondary" onClick={handleCapture} style={{padding:'14px 16px'}} data-tip="Capture screenshot now">
+                    <Camera size={16} />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Recent entries */}
+            {recent.length>0&&(
+              <div className="card" style={{overflow:'hidden'}}>
+                <div style={{padding:'11px 16px',borderBottom:'1px solid var(--border)',fontSize:11,fontWeight:600,color:'var(--muted)',textTransform:'uppercase',letterSpacing:'0.06em'}}>
+                  Recent — click to reuse
+                </div>
+                {recent.map(e=>(
+                  <div key={e.id} className="card-hover"
+                    style={{padding:'9px 16px',borderBottom:'1px solid var(--border)',cursor:'pointer',display:'flex',justifyContent:'space-between',alignItems:'center'}}
+                    onClick={()=>{ set('project_id',String(e.project_id)); if(e.task_id) set('task_id',String(e.task_id)); if(e.subtask_id) set('subtask_id',String(e.subtask_id)); if(e.notes) set('notes',e.notes); }}>
+                    <div style={{minWidth:0}}>
+                      <div style={{display:'flex',alignItems:'center',gap:6,marginBottom:1}}>
+                        <span style={{width:6,height:6,borderRadius:'50%',background:e.project_color||'var(--accent)',display:'inline-block',flexShrink:0}}/>
+                        <span style={{fontSize:12,fontWeight:500,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{e.project_name}</span>
+                        {e.task_name&&<span style={{fontSize:11,color:'var(--muted)',flexShrink:0}}>› {e.task_name}</span>}
+                      </div>
+                      {e.notes&&<div style={{fontSize:11,color:'var(--muted)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{e.notes}</div>}
+                    </div>
+                    <div style={{display:'flex',alignItems:'center',gap:8,flexShrink:0}}>
+                      <span className="timer-display" style={{fontSize:11,color:'var(--muted)'}}>{fmt(e.duration)}</span>
+                      <Play size={11} color="var(--muted)" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Right column */}
+          <div style={{display:'flex',flexDirection:'column',gap:14}}>
+            {/* Activity monitor */}
+            <div className="card" style={{padding:16}}>
+              <div className="label-caps" style={{marginBottom:12}}>
+                <Activity size={12} style={{display:'inline',marginRight:5,verticalAlign:'middle'}} />Activity Monitor
+              </div>
+              {!isActive ? (
+                <div style={{textAlign:'center',padding:'12px 0',color:'var(--muted)',fontSize:12}}>
+                  Start tracking to monitor activity
+                </div>
+              ) : (
+                <>
+                  <div style={{textAlign:'center',padding:'8px 0 12px'}}>
+                    <div className="timer-display" style={{ fontSize:44, fontWeight:600, lineHeight:1, color: activity.score>60?'var(--green)':activity.score>30?'var(--accent)':'var(--muted)' }}>
+                      {activity.score}%
+                    </div>
+                    <div style={{fontSize:11,color:'var(--muted)',marginTop:5}}>Activity Level</div>
+                  </div>
+                  <div style={{height:6,background:'var(--border)',borderRadius:3,overflow:'hidden',marginBottom:12}}>
+                    <div style={{ height:'100%', borderRadius:3, transition:'width 0.5s, background 0.5s', width:`${activity.score}%`, background:activity.score>60?'var(--green)':activity.score>30?'var(--accent)':'var(--muted)' }} />
+                  </div>
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+                    {[['Mouse',activity.mouseEvents||0],['Keys',activity.keyEvents||0]].map(([l,v])=>(
+                      <div key={l} style={{padding:8,background:'var(--bg)',borderRadius:5,textAlign:'center'}}>
+                        <div className="timer-display" style={{fontSize:18,color:'var(--text)',fontWeight:500}}>{v}</div>
+                        <div style={{fontSize:10,color:'var(--muted)'}}>{l} Events</div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Screenshots */}
+            <div className="card" style={{overflow:'hidden',flex:1}}>
+              <div style={{padding:'11px 16px',borderBottom:'1px solid var(--border)',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+                <span className="label-caps"><Camera size={12} style={{display:'inline',marginRight:5,verticalAlign:'middle'}}/>Screenshots</span>
+                {isActive&&<button className="btn btn-ghost btn-icon btn-sm" onClick={handleCapture}><Camera size={13}/></button>}
+              </div>
+              <div style={{padding:10,overflow:'auto',maxHeight:280}}>
+                {screenshots.length===0 ? (
+                  <div style={{textAlign:'center',padding:'20px 0',color:'var(--muted)',fontSize:12}}>
+                    {isActive?'Auto-captures appear here':'Start tracking to see screenshots'}
+                  </div>
+                ) : (
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+                    {screenshots.slice(0,8).map(s=>(
+                      <div key={s.id} style={{borderRadius:5,overflow:'hidden',background:'var(--surface2)',cursor:'pointer',border:'1px solid var(--border)'}}
+                        onClick={()=>api.screenshots.open(s.file_path)}>
+                        <img src={`file://${s.thumbnail_path||s.file_path}`} alt="" style={{width:'100%',height:66,objectFit:'cover',display:'block'}} onError={e=>{e.target.style.height='0';}} />
+                        <div style={{padding:'4px 7px',display:'flex',justifyContent:'space-between'}}>
+                          <span style={{fontSize:10,color:'var(--muted)'}}>{new Date(s.captured_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span>
+                          <span style={{fontSize:10,color:s.activity_score>50?'var(--green)':'var(--muted)'}}>{Math.round(s.activity_score)}%</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {showManual && <ManualEntryModal projects={projects} api={api} onSave={handleManualSave} onClose={() => setShowManual(false)} />}
+      {showManual&&<ManualModal projects={projects} api={api} onSave={handleManual} onClose={()=>setShowManual(false)} />}
     </div>
   );
-}
-
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(amount);
 }

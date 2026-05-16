@@ -1,16 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import { LayoutDashboard, FolderKanban, Timer, List, BarChart3, Settings, Clock, Activity, ChevronRight } from 'lucide-react';
+import {
+  LayoutDashboard, FolderKanban, Timer, List, BarChart3,
+  Settings, Activity, PanelLeftClose, PanelLeftOpen, Minimize2,
+} from 'lucide-react';
+import { LogoFull, AppIcon } from './Logo';
 
-function formatTime(seconds) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+function fmt(s) {
+  const h = String(Math.floor(s / 3600)).padStart(2, '0');
+  const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const sc = String(s % 60).padStart(2, '0');
+  return `${h}:${m}:${sc}`;
 }
 
+const NAV = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'timer',     label: 'Timer',     icon: Timer },
+  { id: 'projects',  label: 'Projects',  icon: FolderKanban },
+  { id: 'entries',   label: 'Time Entries', icon: List },
+  { id: 'reports',   label: 'Reports',   icon: BarChart3 },
+  { id: 'settings',  label: 'Settings',  icon: Settings },
+];
+
 export default function Layout({ children, currentView, onNavigate, activeEntry, api }) {
-  const [elapsed, setElapsed] = useState(0);
-  const [isElectron] = useState(() => typeof window !== 'undefined' && !!window.api);
+  const [elapsed,   setElapsed]   = useState(0);
+  const [collapsed, setCollapsed] = useState(false);
+  const isElectron = typeof window !== 'undefined' && !!window.api;
+  const isMac      = isElectron && api?.platform === 'darwin';
 
   useEffect(() => {
     if (!activeEntry) { setElapsed(0); return; }
@@ -21,143 +36,174 @@ export default function Layout({ children, currentView, onNavigate, activeEntry,
     return () => clearInterval(iv);
   }, [activeEntry?.id]);
 
-  const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'timer', label: 'Timer', icon: Timer },
-    { id: 'projects', label: 'Projects', icon: FolderKanban },
-    { id: 'entries', label: 'Time Entries', icon: List },
-    { id: 'reports', label: 'Reports', icon: BarChart3 },
-    { id: 'settings', label: 'Settings', icon: Settings },
-  ];
+  const sidebarW = collapsed ? 52 : 196;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#0a0a0a', overflow: 'hidden' }}>
-      {/* Titlebar */}
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: 'var(--bg)', overflow: 'hidden' }}>
+
+      {/* ── Titlebar ──────────────────────────────────────────── */}
       <div
         className="drag-region"
         style={{
-          height: 40,
-          background: '#0d0d0d',
-          borderBottom: '1px solid #1a1a1a',
-          display: 'flex',
-          alignItems: 'center',
+          height: 42, flexShrink: 0,
+          background: 'var(--titlebar-bg)',
+          borderBottom: '1px solid var(--border)',
+          display: 'flex', alignItems: 'center',
           justifyContent: 'space-between',
-          paddingLeft: 16,
+          paddingLeft: isMac ? 80 : 12,
           paddingRight: 8,
-          flexShrink: 0,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ width: 22, height: 22, background: '#f97316', borderRadius: 5, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Clock size={13} color="#000" strokeWidth={2.5} />
-          </div>
-          <span style={{ fontFamily: 'Syne, sans-serif', fontWeight: 700, fontSize: 13, color: '#e5e5e5', letterSpacing: '-0.02em' }}>
-            TimeTracker <span style={{ color: '#f97316' }}>Pro</span>
-          </span>
+        {/* Left: logo */}
+        <div className="no-drag" style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}
+          onClick={() => onNavigate('dashboard')}>
+          {collapsed
+            ? <AppIcon size={26} rounded />
+            : <LogoFull size={15} />
+          }
         </div>
 
-        {/* Active timer in titlebar */}
+        {/* Center: live timer pill */}
         {activeEntry && (
-          <div className="no-drag" style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }} onClick={() => onNavigate('timer')}>
-            <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#22c55e' }} className="pulse-active" />
-            <span style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 12, color: '#22c55e' }}>{formatTime(elapsed)}</span>
-            <span style={{ fontSize: 11, color: '#737373', maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {activeEntry.project_name}
+          <div
+            className="no-drag"
+            onClick={() => onNavigate('timer')}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 8,
+              padding: '4px 12px', borderRadius: 20,
+              background: 'var(--green-dim)',
+              border: '1px solid rgba(34,197,94,0.2)',
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+            }}
+            onMouseEnter={e => e.currentTarget.style.background = 'rgba(34,197,94,0.18)'}
+            onMouseLeave={e => e.currentTarget.style.background = 'var(--green-dim)'}
+          >
+            <div style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--green)' }}
+              className="pulse-active" />
+            <span className="timer-display" style={{ fontSize: 13, color: 'var(--green)', fontWeight: 500 }}>
+              {fmt(elapsed)}
+            </span>
+            <span style={{ fontSize: 11, color: 'var(--muted)', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {activeEntry.project_name}{activeEntry.task_name ? ` › ${activeEntry.task_name}` : ''}
             </span>
           </div>
         )}
 
-        {/* Window controls - only on non-Mac or Electron */}
-        {isElectron && api.platform !== 'darwin' && (
-          <div className="no-drag" style={{ display: 'flex', gap: 2 }}>
-            {[
-              { label: '─', action: 'minimize', hover: '#2a2a2a' },
-              { label: '□', action: 'maximize', hover: '#2a2a2a' },
-              { label: '×', action: 'close', hover: '#ef4444' },
-            ].map(({ label, action, hover }) => (
-              <button
-                key={action}
-                onClick={() => api.window[action]?.()}
-                style={{
-                  width: 32, height: 28, background: 'transparent', border: 'none',
-                  color: '#737373', cursor: 'pointer', fontSize: 14, display: 'flex',
-                  alignItems: 'center', justifyContent: 'center', borderRadius: 4,
-                  transition: 'all 0.1s',
-                }}
-                onMouseEnter={e => { e.target.style.background = hover; e.target.style.color = '#fff'; }}
-                onMouseLeave={e => { e.target.style.background = 'transparent'; e.target.style.color = '#737373'; }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
+        {/* Right: window controls */}
+        <div className="no-drag" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          {/* Sidebar toggle */}
+          <button
+            onClick={() => setCollapsed(c => !c)}
+            className="btn btn-ghost btn-icon btn-sm"
+            data-tip={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            style={{ color: 'var(--muted)' }}
+          >
+            {collapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
+          </button>
+
+          {isElectron && !isMac && (
+            <>
+              {[
+                { label: '─', action: 'minimize', tip: 'Minimize' },
+                { label: '□', action: 'maximize', tip: 'Maximize' },
+                { label: '✕', action: 'close',    tip: 'Close' },
+              ].map(({ label, action, tip }) => (
+                <button key={action}
+                  onClick={() => api.window[action]?.()}
+                  className={`btn btn-ghost btn-icon btn-sm no-drag`}
+                  style={{ fontSize: action === 'close' ? 12 : 14, width: 32, height: 28, color: 'var(--muted)' }}
+                  onMouseEnter={e => {
+                    e.currentTarget.style.background = action === 'close' ? '#ef4444' : 'var(--surface2)';
+                    e.currentTarget.style.color = '#fff';
+                  }}
+                  onMouseLeave={e => {
+                    e.currentTarget.style.background = 'transparent';
+                    e.currentTarget.style.color = 'var(--muted)';
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
       </div>
 
-      {/* Main content area */}
+      {/* ── Body ─────────────────────────────────────────────── */}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-        {/* Sidebar */}
-        <div style={{
-          width: 200,
-          background: '#0d0d0d',
-          borderRight: '1px solid #1a1a1a',
-          display: 'flex',
-          flexDirection: 'column',
-          padding: '12px 8px',
-          flexShrink: 0,
-        }}>
-          <nav style={{ flex: 1 }}>
-            {navItems.map(({ id, label, icon: Icon }) => (
-              <div
-                key={id}
+
+        {/* ── Sidebar ─────────────────────────────────────────── */}
+        <div
+          className={collapsed ? 'sidebar-collapsed' : ''}
+          style={{
+            width: sidebarW, flexShrink: 0,
+            background: 'var(--sidebar-bg)',
+            borderRight: '1px solid var(--border)',
+            display: 'flex', flexDirection: 'column',
+            padding: collapsed ? '10px 6px' : '10px 8px',
+            transition: 'width 0.2s ease, padding 0.2s ease',
+            overflow: 'hidden',
+          }}
+        >
+          <nav style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {NAV.map(({ id, label, icon: Icon }) => (
+              <div key={id}
                 className={`nav-item ${currentView === id ? 'active' : ''}`}
                 onClick={() => onNavigate(id)}
+                data-tip={collapsed ? label : undefined}
+                style={{ justifyContent: collapsed ? 'center' : undefined }}
               >
-                <Icon size={16} />
-                {label}
-                {id === 'timer' && activeEntry && (
-                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#22c55e', marginLeft: 'auto' }} />
+                <Icon size={16} style={{ flexShrink: 0 }} />
+                {!collapsed && <span className="nav-label" style={{ flex: 1 }}>{label}</span>}
+                {!collapsed && id === 'timer' && activeEntry && (
+                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--green)', flexShrink: 0 }} />
                 )}
               </div>
             ))}
           </nav>
 
           {/* Bottom status */}
-          <div style={{ borderTop: '1px solid #1a1a1a', paddingTop: 12, marginTop: 8 }}>
-            {activeEntry ? (
-              <div
-                style={{
-                  padding: '8px 12px',
-                  background: 'rgba(34,197,94,0.08)',
-                  border: '1px solid rgba(34,197,94,0.15)',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                }}
-                onClick={() => onNavigate('timer')}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                  <Activity size={12} color="#22c55e" />
-                  <span style={{ fontSize: 11, color: '#22c55e', fontWeight: 500 }}>TRACKING</span>
+          {!collapsed && (
+            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginTop: 8 }}>
+              {activeEntry ? (
+                <div
+                  onClick={() => onNavigate('timer')}
+                  style={{
+                    padding: '9px 11px', borderRadius: 6, cursor: 'pointer',
+                    background: 'var(--green-dim)',
+                    border: '1px solid rgba(34,197,94,0.15)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                    <Activity size={11} color="var(--green)" />
+                    <span style={{ fontSize: 10, color: 'var(--green)', fontWeight: 600, letterSpacing: '0.06em' }}>TRACKING</span>
+                  </div>
+                  <div className="timer-display" style={{ fontSize: 20, color: 'var(--green)', fontWeight: 600 }}>
+                    {fmt(elapsed)}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {activeEntry.project_name}
+                    {activeEntry.task_name && ` › ${activeEntry.task_name}`}
+                  </div>
                 </div>
-                <div style={{ fontFamily: 'IBM Plex Mono, monospace', fontSize: 18, color: '#22c55e', fontWeight: 600 }}>
-                  {formatTime(elapsed)}
+              ) : (
+                <div style={{ padding: '8px 11px', display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--muted2)', flexShrink: 0 }} />
+                  <span style={{ fontSize: 11, color: 'var(--muted2)' }}>Not tracking</span>
                 </div>
-                <div style={{ fontSize: 11, color: '#737373', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {activeEntry.project_name}
-                  {activeEntry.task_name && <span> › {activeEntry.task_name}</span>}
-                </div>
-              </div>
-            ) : (
-              <div style={{ padding: '8px 12px', color: '#404040', fontSize: 11, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#404040' }} />
-                Not tracking
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
+          {collapsed && activeEntry && (
+            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginTop: 8, display: 'flex', justifyContent: 'center' }}>
+              <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--green)' }} className="pulse-active" />
+            </div>
+          )}
         </div>
 
-        {/* Content */}
-        <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        {/* ── Main content ─────────────────────────────────────── */}
+        <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
           {children}
         </div>
       </div>

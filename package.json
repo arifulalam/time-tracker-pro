@@ -27,11 +27,17 @@
       "node_modules/**/*"
     ],
     "win": {
-      "target": ["nsis", "portable"],
+      "target": [
+        "nsis",
+        "portable"
+      ],
       "icon": "src/assets/icon.ico"
     },
     "mac": {
-      "target": ["dmg", "zip"],
+      "target": [
+        "dmg",
+        "zip"
+      ],
       "icon": "src/assets/icon.icns",
       "category": "public.app-category.productivity",
       "hardenedRuntime": true,
@@ -39,7 +45,11 @@
       "entitlementsInherit": "entitlements.mac.plist"
     },
     "linux": {
-      "target": ["AppImage", "deb", "rpm"],
+      "target": [
+        "AppImage",
+        "deb",
+        "rpm"
+      ],
       "icon": "src/assets/icon.png",
       "category": "Utility"
     },
@@ -49,29 +59,36 @@
     }
   },
   "dependencies": {
-    "sql.js": "^1.12.0",
-    "screenshot-desktop": "^1.12.8",
-    "jimp": "^0.22.12",
+    "date-fns": "^3.3.1",
+    "jimp": "^1.6.1",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.7",
+    "mssql": "^12.5.4",
     "mysql2": "^3.9.1",
-    "mssql": "^10.0.2",
-    "date-fns": "^3.3.1"
+    "screenshot-desktop": "^1.12.8",
+    "sql.js": "^1.12.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.2.1",
     "autoprefixer": "^10.4.17",
     "concurrently": "^8.2.2",
-    "electron": "^29.1.0",
-    "electron-builder": "^24.9.1",
+    "electron": "^42.1.0",
+    "electron-builder": "^26.8.1",
+    "lucide-react": "^0.344.0",
     "postcss": "^8.4.35",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "recharts": "^2.12.1",
-    "lucide-react": "^0.344.0",
     "tailwindcss": "^3.4.1",
-    "vite": "^5.1.3",
+    "vite": "^8.0.13",
     "wait-on": "^7.2.0"
   },
-  "keywords": ["time-tracker", "productivity", "electron", "screenshots"],
+  "keywords": [
+    "time-tracker",
+    "productivity",
+    "electron",
+    "screenshots"
+  ],
   "author": "TimeTracker Pro",
   "license": "MIT"
 }
